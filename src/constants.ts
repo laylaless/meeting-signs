@@ -1,11 +1,12 @@
 import type { FontKey, SignMode } from './types'
 
-export const APP_VERSION = 'v0.3.10'
+export const APP_VERSION = 'v0.3.11'
 
 export const LS_KEY = 'meeting-signs-v4'
 export const VENUES_KEY = 'meeting-signs-venues'
 export const IMPORT_AUTO_KEY = 'meeting-signs-import-auto'
 export const COLLAPSED_KEY = 'meeting-signs-collapsed'
+export const CHECKIN_KEY = 'meeting-signs-checkin'
 
 /* 字体回退串：每项自带引号，输出到 font-family 时不能整体再包引号（0.2.4 修过的 bug） */
 export const FONTS: Record<Exclude<FontKey, 'custom'>, string> = {

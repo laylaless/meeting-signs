@@ -106,6 +106,26 @@ export interface VenueLibItem {
   savedAt?: number
 }
 
+/* ===== 签到（⑤）：多张签到表，各存建表时的名单快照；独立存 localStorage（CHECKIN_KEY），不进撤销快照 ===== */
+export interface CheckinPerson {
+  id: string
+  name: string
+  title: string
+}
+
+export interface CheckinSession {
+  id: string
+  title: string
+  createdAt: string // ISO
+  people: CheckinPerson[] // 建表 / 同步时取自「① 名单」
+  checks: Record<string, string> // 人员 id -> 签到时间 ISO
+}
+
+export interface CheckinState {
+  currentId: string | null
+  sessions: CheckinSession[]
+}
+
 /* 备份 JSON（format: 'venue'） */
 export interface VenueBackup {
   app: string
@@ -125,4 +145,5 @@ export interface VenueBackup {
   }
   banners?: BannersState
   venueLib?: VenueLibItem[]
+  checkin?: CheckinState
 }

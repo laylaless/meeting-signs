@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { LS_KEY, VENUES_KEY } from './constants'
-import type { Banner, BannersState, Person, SignConfig, VenueLibItem, VenueState } from './types'
+import { CHECKIN_KEY, LS_KEY, VENUES_KEY } from './constants'
+import type { Banner, BannersState, CheckinPerson, CheckinSession, CheckinState, Person, SignConfig, VenueLibItem, VenueState } from './types'
 
 /* 首个会标 75/30 大字号，其余默认 32/24；所有默认样式与第一个一致 */
 export function defaultBanner(titleSize?: number, dateSize?: number): Banner {
@@ -35,6 +35,42 @@ export function saveVenues(v: VenueLibItem[]) {
   try { localStorage.setItem(VENUES_KEY, JSON.stringify(v)) } catch { /* 忽略配额/隐私模式错误 */ }
 }
 
+/* ---- 签到：独立存一个键（CHECKIN_KEY）——不进撤销快照，旧版 index_v2.html 回写主键时也不会把它冲掉 ---- */
+const emptyCheckin = (): CheckinState => ({ currentId: null, sessions: [] })
+
+/* 校验并规整签到数据：坏掉的签到表 / 人员 / 时间逐条丢弃，坏一个不坏全部 */
+export function normalizeCheckin(d: any): CheckinState {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.sessions)) return emptyCheckin()
+  const sessions: CheckinSession[] = []
+  for (const s of d.sessions) {
+    if (!s || typeof s.id !== 'string' || !Array.isArray(s.people)) continue
+    const people: CheckinPerson[] = []
+    for (const p of s.people) {
+      if (!p || typeof p.id !== 'string' || typeof p.name !== 'string' || !p.name) continue
+      people.push({ id: p.id, name: p.name, title: typeof p.title === 'string' ? p.title : '' })
+    }
+    const ids = new Set(people.map(p => p.id)), checks: Record<string, string> = {}
+    if (s.checks && typeof s.checks === 'object') {
+      for (const k of Object.keys(s.checks)) {
+        const v = s.checks[k]
+        if (ids.has(k) && typeof v === 'string' && !isNaN(Date.parse(v))) checks[k] = v
+      }
+    }
+    sessions.push({
+      id: s.id, title: typeof s.title === 'string' && s.title.trim() ? s.title.trim() : '未命名签到表',
+      createdAt: typeof s.createdAt === 'string' ? s.createdAt : new Date().toISOString(),
+      people, checks,
+    })
+  }
+  return { currentId: sessions.some(s => s.id === d.currentId) ? d.currentId : (sessions[0]?.id ?? null), sessions }
+}
+export function loadCheckin(): CheckinState {
+  try { return normalizeCheckin(JSON.parse(localStorage.getItem(CHECKIN_KEY) || '')) } catch { return emptyCheckin() }
+}
+export function saveCheckinState(v: CheckinState) {
+  try { localStorage.setItem(CHECKIN_KEY, JSON.stringify(v)) } catch { /* 忽略配额/隐私模式错误 */ }
+}
+
 const UNDO_MAX = 50
 
 export const useAppStore = defineStore('app', () => {
@@ -42,8 +78,9 @@ export const useAppStore = defineStore('app', () => {
   const sign = ref<SignConfig>(defaultSign())
   const venue = ref<VenueState>(defaultVenue())
   const banners = ref<BannersState>(defaultBanners())
+  const checkin = ref<CheckinState>(loadCheckin())
   const nextPid = ref(1)
-  const activeTab = ref<'list' | 'sign' | 'seat' | 'banner'>('list')
+  const activeTab = ref<'list' | 'sign' | 'seat' | 'banner' | 'checkin'>('list')
 
   /* ---- 撤销/重做：状态快照栈（save 时若有变化，把前一版压栈；新操作清空重做栈） ---- */
   let undoStack: string[] = []
@@ -105,7 +142,9 @@ export const useAppStore = defineStore('app', () => {
 
   function uid() { return 'p' + (nextPid.value++) }
 
-  /* 除名单外的全部设置恢复默认（名单保留） */
+  function saveCheckin() { saveCheckinState(checkin.value) }
+
+  /* 除名单外的全部设置恢复默认（名单保留；签到记录是历史数据，同样保留） */
   function restoreDefaults() {
     sign.value = defaultSign()
     venue.value = defaultVenue()
@@ -114,8 +153,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   return {
-    people, sign, venue, banners, nextPid, activeTab,
+    people, sign, venue, banners, checkin, nextPid, activeTab,
     canUndo, canRedo,
-    save, load, undo, redo, uid, applyState, restoreDefaults,
+    save, load, undo, redo, uid, applyState, restoreDefaults, saveCheckin,
   }
 })

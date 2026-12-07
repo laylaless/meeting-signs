@@ -1,10 +1,10 @@
 import { toast } from 'vue-sonner'
-import { loadVenues, saveVenues, useAppStore } from '../store'
+import { loadVenues, normalizeCheckin, saveVenues, useAppStore } from '../store'
 import { defaultVenue } from '../store'
 import type { VenueBackup } from '../types'
 import { confirmDialog } from '../composables/useConfirm'
 
-/* 导出会场配置 JSON（含名单、布局、排座、会议室库） */
+/* 导出会场配置 JSON（含名单、布局、排座、会议室库、签到记录） */
 export function exportBackup() {
   const store = useAppStore()
   const data: VenueBackup = {
@@ -16,6 +16,7 @@ export function exportBackup() {
     },
     banners: store.banners,
     venueLib: loadVenues(),
+    checkin: store.checkin,
   }
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const a = document.createElement('a')
@@ -39,9 +40,10 @@ export async function importBackupFile(f: File) {
     toast.error('这不是本应用导出的会场配置文件（缺少 format:venue / people / venue 数据）。')
     return
   }
+  const hasCheckin = !!d.checkin && Array.isArray(d.checkin.sessions)
   const ok = await confirmDialog(
     `导入「${f.name}」`,
-    `名单 ${d.people.length} 人，桌子 ${d.venue.tables.length} 张${Array.isArray(d.venueLib) && d.venueLib.length ? `，会议室库 ${d.venueLib.length} 个（同名覆盖、新的追加）` : ''}。\n将替换当前的名单、会场布局和排座结果，确定？`,
+    `名单 ${d.people.length} 人，桌子 ${d.venue.tables.length} 张${Array.isArray(d.venueLib) && d.venueLib.length ? `，会议室库 ${d.venueLib.length} 个（同名覆盖、新的追加）` : ''}${hasCheckin ? `，签到表 ${d.checkin!.sessions.length} 张（替换本机签到记录）` : ''}。\n将替换当前的名单、会场布局和排座结果，确定？`,
   )
   if (!ok) return
   store.people = d.people
@@ -69,6 +71,9 @@ export async function importBackupFile(f: File) {
     })
     saveVenues(lib)
   }
+  // 签到记录：随文件恢复（旧文件无此字段则不动本机签到表）
+  if (hasCheckin) store.checkin = normalizeCheckin(d.checkin)
   store.save()   // 立即存入浏览器 localStorage，刷新不丢
+  store.saveCheckin()
   toast.success('导入成功，已保存在浏览器里。')
 }
