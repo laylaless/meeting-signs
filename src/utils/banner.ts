@@ -16,7 +16,8 @@ export function bnFont(b: Banner) {
   return b.font === 'custom' ? (b.customFont && b.customFont.trim() ? b.customFont.trim() : 'SimHei') : (FONTS[b.font] || FONTS.zhongsong)
 }
 
-/* 日期：存储统一 ISO（YYYY-MM-DD），画面渲染中文；旧版本中文字符串自动迁移 */
+/* 日期：选择器选的日期存 ISO（YYYY-MM-DD），画面渲染中文；也可直接存手动输入的任意文本（画面原样显示）；
+   旧版本的中文字符串自动迁移 */
 export function dateToISO(s: string) {
   if (!s) return ''
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
@@ -29,6 +30,13 @@ export function dateToISO(s: string) {
 export function isoToCN(iso: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '')
   return m ? `${+m[1]!}年${+m[2]!}月${+m[3]!}日` : (iso || '')
+}
+
+/* 恰好是某一天（ISO 或「YYYY年M月D日」）才返回 ISO；「2026年12月11日-13日」这类手动文本返回 ''——
+   只有纯日期才与选择器里的某一天对应 */
+export function pureDateISO(s: string) {
+  const iso = dateToISO(s)
+  return iso && (iso === s || isoToCN(iso) === s) ? iso : ''
 }
 
 export function bnShadowCss(b: Banner, k: number) {
@@ -117,11 +125,13 @@ export function exportBannerPng(b: Banner, r43: boolean) {
   drawLine(isoToCN(b.date), dfs, 400, H * 0.85 - lh * dfs + (b.dateOff || 0) * 4 / 3 * k)
 
   const name = (b.title || '').split('\n')[0]!.replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 20) || '未命名'
+  // 日期若是手动输入的文本，可能带 / : 等文件名非法字符，同样清洗
+  const dname = String(b.date || '').replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 30)
   cv.toBlob(blob => {
     if (!blob) return
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `会标_${name}${b.date ? '_' + b.date : ''}.png`
+    a.download = `会标_${name}${dname ? '_' + dname : ''}.png`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   })

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { clamp } from '@/utils/misc'
-import { bnRenderStage, dateToISO, exportBannerPng, hexNorm } from '@/utils/banner'
+import { bnRenderStage, exportBannerPng, hexNorm, isoToCN, pureDateISO } from '@/utils/banner'
 import { useAppStore } from '@/store'
 import { requestBannerFullscreen } from './bn-full'
 
@@ -29,9 +29,9 @@ watch(() => store.activeTab, t => { if (t === 'banner') nextTick(() => requestAn
 
 let ro: ResizeObserver | null = null
 onMounted(() => {
-  // 旧中文日期迁移为 ISO
+  // 旧版手输的纯中文日期迁移为 ISO（其余手动编辑的日期文本原样保留）
   const b = cur.value
-  const iso = dateToISO(b.date)
+  const iso = pureDateISO(b.date)
   if (iso && iso !== b.date) b.date = iso
   ro = new ResizeObserver(() => renderPreview())
   if (previewEl.value) ro.observe(previewEl.value)
@@ -64,6 +64,28 @@ function clampNum(key: 'titleSize' | 'dateSize' | 'spacing' | 'lineH' | 'scaleX'
 }
 function setBg(hex: string) { cur.value.bg = hexNorm(hex, cur.value.bg); store.save() }
 function setFg(hex: string) { cur.value.fg = hexNorm(hex, cur.value.fg); store.save() }
+
+/* ---- 日期：文本框可直接手改（任意文本原样上画面）；📅 按钮经隐藏的原生日期框弹出系统日期选择器，
+   选完自动填入「YYYY年M月D日」（存 ISO） ---- */
+const pickerEl = ref<HTMLInputElement>()
+const nativeFallback = ref(false)   // 浏览器不支持 showPicker()：退回直接显示原生日期框
+function pickDate() {
+  try {
+    const el = pickerEl.value
+    if (!el || typeof el.showPicker !== 'function') throw new Error('unsupported')
+    el.showPicker()
+  } catch {
+    nativeFallback.value = true
+    nextTick(() => document.getElementById('bn-date-native')?.focus())
+  }
+}
+/* 选择器回填（文本框清空 = 不要日期；选择器的清空不响应，防止误清） */
+function setDate(s: string) { if (s) { cur.value.date = s; commit() } }
+function onPick(e: Event) {
+  setDate((e.target as HTMLInputElement).value)
+  // 焦点回到 📅 按钮，不在隐藏的日期框上留下看不见的焦点；延后一拍，避开选择器关闭的那一次事件
+  setTimeout(() => document.getElementById('btn-bn-date')?.focus())
+}
 
 /* ---- 导出 PNG（离屏 Canvas 重绘，与预览/全屏同参数） ---- */
 function exportPng() {
@@ -158,9 +180,18 @@ function onPreviewPointercancel() { drag = null; tipVisible.value = false }
         <CardContent class="space-y-2 text-[13px]">
           <Label class="block">会议名称（手动换行生效）
             <Textarea id="bn-title" :rows="3" v-model="cur.title" placeholder="XX街道工作会议" class="mt-1" @input="commit" /></Label>
-          <Label class="mt-1 block">日期
-            <Input id="bn-date" type="date" :model-value="dateToISO(cur.date)" class="mt-1 w-40"
-              @update:model-value="(v: string | number) => { const s = String(v); if (s) { cur.date = s; commit() } }" /></Label>
+          <Label class="mt-1 block">日期（可直接编辑；点 📅 选日期自动填入）
+            <span class="relative mt-1 flex flex-wrap items-center gap-1.5">
+              <Input id="bn-date" :model-value="isoToCN(cur.date)" placeholder="如 2026年12月11日" spellcheck="false" class="min-w-0 flex-1"
+                @update:model-value="(v: string | number) => { cur.date = String(v); commit() }" />
+              <Button v-if="!nativeFallback" id="btn-bn-date" variant="outline" size="icon-sm" title="选择日期" @click="pickDate">📅</Button>
+              <!-- 回退时原生日期框整件换到下一行（占满一行），文本框不被挤窄 -->
+              <Input v-else id="bn-date-native" type="date" title="当前浏览器不支持按钮弹出选择器，请点右侧日历图标选日期" :model-value="pureDateISO(cur.date)"
+                class="basis-full" @update:model-value="(v: string | number) => setDate(String(v))" />
+              <!-- 隐藏的原生日期框：只负责弹出系统日期选择器（弹在日期下方），选完回填上方文本 -->
+              <input v-if="!nativeFallback" ref="pickerEl" type="date" class="bn-date-picker" tabindex="-1" aria-label="选择日期"
+                :value="pureDateISO(cur.date)" @input="onPick" @change="onPick" />
+            </span></Label>
           <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <Label class="flex items-center gap-1">名称字号
               <Input id="bn-size-title" type="number" min="8" max="300" v-model.number="cur.titleSize" class="h-8 w-[60px]"

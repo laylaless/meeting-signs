@@ -386,6 +386,20 @@ body.drag-active { user-select: none }
   font-weight: 600
 }
 
+/* 会标日期：📅 按钮背后的隐藏原生日期框，只负责弹出系统日期选择器（覆盖整行日期，选择器弹在日期下方）；
+   本身不可见、不接收点击 */
+.bn-date-picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none
+}
+
 .bn-stage {
   width: 100%;
   aspect-ratio: 16 / 9;

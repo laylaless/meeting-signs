@@ -24,11 +24,12 @@ export function buildSignHTML(cfg: SignConfig, people: Person[]): string {
   const font = signFont(cfg)
   const ppl = people.filter(p => !cfg.excluded.includes(p.id))
   const mk = (p: Person) => {
-    // 2 字名中间加全角空格（座位签竖排不加）
-    const label = cfg.mode === 'seatcard' ? p.name : (p.name.length === 2 ? p.name[0] + '　' + p.name[1] : p.name)
+    // 2 字名中间加全角空格；座位签竖排则中间空一行（姓 / 空 / 名共 3 行，与 3 字名等高）
+    const two = p.name.length === 2
+    const label = cfg.mode === 'seatcard' ? p.name : (two ? p.name[0] + '　' + p.name[1] : p.name)
     const size = cfg.size > 0 ? cfg.size : autoFontSize(label.length, cfg.mode, cfg.perPage)
     if (cfg.mode === 'seatcard')
-      return `<div class="seat-col"><div class="sign-name" style="font-family:${font};font-size:${size}pt;font-weight:${cfg.bold ? 700 : 400}">${[...p.name].map(c => esc(c)).join('<br>')}</div></div>`
+      return `<div class="seat-col"><div class="sign-name" style="font-family:${font};font-size:${size}pt;font-weight:${cfg.bold ? 700 : 400}">${[...p.name].map(c => esc(c)).join(two ? '<br><br>' : '<br>')}</div></div>`
     const titleSize = cfg.mode === 'standard' ? Math.round(size * .22) + 'pt' : ''
     const inner = `<div class="inner">${cfg.showTitle && p.title ? `<div class="sign-title"${titleSize ? ` style="font-size:${titleSize}"` : ''}>${esc(p.title)}</div>` : ''}<div class="sign-name" style="font-family:${font};font-size:${size}pt;font-weight:${cfg.bold ? 700 : 400}">${esc(label)}</div></div>`
     if (cfg.mode === 'standard') return `<div class="sheet"><div class="std-frame"><div class="std-half rev">${inner}</div><div class="std-half">${inner}</div></div></div>`
